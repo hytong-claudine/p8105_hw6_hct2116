@@ -149,8 +149,27 @@ weather_bootstrap_estimates %>%
   theme_minimal()
 ```
 
-The histograms show the sampling variability in the model's R-squared and in
-the ratio of the estimated `tmin` coefficient to the estimated `prcp`
-coefficient. The reported percentile intervals use the 2.5th and 97.5th
-percentiles of the 5,000 bootstrap estimates for each quantity.
+### Problem 3
+```{r}
+child_weight = read_csv(birthweight.csv)
+```
+
+```{r}
+birthweight_clean = child_weight %>%
+  mutate(
+    babysex = factor(babysex, levels = c(1, 2), labels = c("Male", "Female")),
+    frace = factor(
+      frace,
+      levels = c(1, 2, 3, 4, 8, 9),
+      labels = c("White", "Black", "Asian", "Puerto Rican", "Other", "Unknown")
+    ),
+    malform = factor(malform, levels = c(0, 1), labels = c("Absent", "Present")),
+    mrace = factor(
+      mrace,
+      levels = c(1, 2, 3, 4, 8),
+      labels = c("White", "Black", "Asian", "Puerto Rican", "Other")
+    )
+  )
+```
+
 

@@ -24,10 +24,6 @@ homicide_df = raw %>%
   )
 ```
 
-For Baltimore, fit a logistic regression with homicide resolution as the outcome.
-Female victims are the reference group for the sex comparison, so the `Male`
-coefficient estimates the adjusted odds ratio for male versus female victims.
-
 ```{r}
 baltimore_glm = homicide_df %>%
   filter(city_state == "Baltimore, MD") %>%
@@ -48,4 +44,113 @@ baltimore_sex_or = baltimore_tidy %>%
 
 baltimore_sex_or
 ```
+
+```{r}
+city_sex_or = homicide_df %>%
+  mutate(victim_sex = factor(victim_sex, levels = c("Female", "Male"))) %>%
+  nest(data = -city_state) %>%
+  mutate(
+    model = map(data, ~ glm(
+      solved ~ victim_age + victim_sex + victim_race,
+      data = .x,
+      family = binomial()
+    )),
+    result = map(model, ~ broom::tidy(.x, conf.int = TRUE))
+  ) %>%
+  select(city_state, result) %>%
+  unnest(result) %>%
+  filter(term == "victim_sexMale") %>%
+  transmute(
+    city_state,
+    adjusted_odds_ratio = exp(estimate),
+    conf_low = exp(conf.low),
+    conf_high = exp(conf.high)
+  )
+
+city_sex_or
+```
+
+```{r}
+city_sex_or %>%
+  ggplot(aes(x = reorder(city_state, adjusted_odds_ratio),
+             y = adjusted_odds_ratio)) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray50") +
+  geom_errorbar(aes(ymin = conf_low, ymax = conf_high), width = 0.2) +
+  geom_point() +
+  coord_flip() +
+  labs(
+    title = "Adjusted odds ratios for solving homicides by city",
+    subtitle = "Male victims compared with female victims; points show ORs and bars show 95% CIs",
+    x = "City",
+    y = "Adjusted odds ratio (log scale)"
+  ) +
+  scale_y_log10() +
+  theme_minimal()
+```
+
+
+### Problem 2
+```{r}
+library(p8105.datasets)
+data("weather_df")
+```
+
+```{r}
+weather_model_data = weather_df %>%
+  select(tmax, tmin, prcp) %>%
+  drop_na()
+
+set.seed(1)
+weather_bootstrap = tibble(bootstrap_id = seq_len(5000)) %>%
+  mutate(data = map(
+    bootstrap_id,
+    ~ slice_sample(weather_model_data, n = nrow(weather_model_data), replace = TRUE)
+  ))
+
+weather_bootstrap_estimates = weather_bootstrap %>%
+  mutate(
+    estimates = map(data, function(bootstrap_data) {
+      bootstrap_fit = lm(tmax ~ tmin + prcp, data = bootstrap_data)
+
+      tibble(
+        r_squared = broom::glance(bootstrap_fit)$r.squared,
+        beta_ratio = broom::tidy(bootstrap_fit) %>%
+          filter(term %in% c("tmin", "prcp")) %>%
+          summarise(value = estimate[term == "tmin"] / estimate[term == "prcp"]) %>%
+          pull(value)
+      )
+    })
+  ) %>%
+  select(estimates) %>%
+  unnest(estimates)
+
+weather_bootstrap_ci = weather_bootstrap_estimates %>%
+  summarise(
+    r_squared_low = quantile(r_squared, 0.025),
+    r_squared_high = quantile(r_squared, 0.975),
+    beta_ratio_low = quantile(beta_ratio, 0.025),
+    beta_ratio_high = quantile(beta_ratio, 0.975)
+  )
+
+weather_bootstrap_ci
+```
+
+```{r}
+weather_bootstrap_estimates %>%
+  pivot_longer(everything(), names_to = "quantity", values_to = "estimate") %>%
+  ggplot(aes(x = estimate)) +
+  geom_histogram(bins = 40, color = "white", fill = "steelblue") +
+  facet_wrap(~ quantity, scales = "free") +
+  labs(
+    title = "Bootstrap distributions of weather model estimates",
+    x = "Bootstrap estimate",
+    y = "Number of bootstrap samples"
+  ) +
+  theme_minimal()
+```
+
+The histograms show the sampling variability in the model's R-squared and in
+the ratio of the estimated `tmin` coefficient to the estimated `prcp`
+coefficient. The reported percentile intervals use the 2.5th and 97.5th
+percentiles of the 5,000 bootstrap estimates for each quantity.
 

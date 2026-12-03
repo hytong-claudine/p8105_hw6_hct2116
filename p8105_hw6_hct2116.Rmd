@@ -1,0 +1,51 @@
+---
+title: "p8105_hw6_hct2116"
+author: "Haoyun Tong"
+date: "2026-12-02"
+output: github_document
+---
+
+### Problem 1
+
+```{r}
+library(tidyverse)
+raw = read_csv("homicide-data.csv")
+
+homicide_df = raw %>%
+  mutate(
+    city_state = str_c(city, ", ", state),
+    solved = as.integer(disposition == "Closed by arrest"),
+    victim_age = as.numeric(victim_age),
+    victim_race = str_to_lower(victim_race)
+  ) %>%
+  filter(
+    !city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"),
+    victim_race %in% c("white", "black")
+  )
+```
+
+For Baltimore, fit a logistic regression with homicide resolution as the outcome.
+Female victims are the reference group for the sex comparison, so the `Male`
+coefficient estimates the adjusted odds ratio for male versus female victims.
+
+```{r}
+baltimore_glm = homicide_df %>%
+  filter(city_state == "Baltimore, MD") %>%
+  mutate(victim_sex = factor(victim_sex, levels = c("Female", "Male"))) %>%
+  glm(solved ~ victim_age + victim_sex + victim_race,
+      data = ., family = binomial())
+
+baltimore_tidy = broom::tidy(baltimore_glm, conf.int = TRUE)
+
+baltimore_sex_or = baltimore_tidy %>%
+  filter(term == "victim_sexMale") %>%
+  transmute(
+    term,
+    adjusted_odds_ratio = exp(estimate),
+    conf_low = exp(conf.low),
+    conf_high = exp(conf.high)
+  )
+
+baltimore_sex_or
+```
+

@@ -151,7 +151,7 @@ weather_bootstrap_estimates %>%
 
 ### Problem 3
 ```{r}
-child_weight = read_csv(birthweight.csv)
+child_weight = read_csv("birthweight.csv")
 ```
 
 ```{r}
@@ -171,5 +171,70 @@ birthweight_clean = child_weight %>%
     )
   )
 ```
+
+I modeled birthweight as a function of infant size, gestational duration, and
+maternal characteristics. Head circumference and length measure fetal growth,
+and their relationships with birthweight may differ by baby sex, so I include
+all interactions among head circumference, length, and sex. Gestational age,
+maternal smoking, weight gain, pre-pregnancy BMI, and maternal age are included
+as additional plausible predictors. I compare this model with the two
+specified alternatives using the same cross-validation splits.
+
+```{r}
+birthweight_model_data = birthweight_clean %>%
+  drop_na(bwt, bhead, blength, babysex, gaweeks, smoken, wtgain, ppbmi, momage)
+
+proposed_formula = bwt ~ bhead * blength * babysex + gaweeks + smoken +
+  wtgain + ppbmi + momage
+
+proposed_birthweight_model = lm(proposed_formula, data = birthweight_model_data)
+
+birthweight_model_data %>%
+  modelr::add_predictions(proposed_birthweight_model) %>%
+  modelr::add_residuals(proposed_birthweight_model) %>%
+  ggplot(aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.35) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  labs(
+    title = "Residuals vs. fitted birthweight",
+    x = "Fitted birthweight (g)",
+    y = "Residual (g)"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+length_ga_formula = bwt ~ blength + gaweeks
+size_sex_formula = bwt ~ bhead * blength * babysex
+
+set.seed(1)
+birthweight_cv = modelr::crossv_mc(birthweight_model_data, n = 100, test = 0.1) %>%
+  mutate(
+    train = map(train, as.data.frame),
+    test = map(test, as.data.frame),
+    proposed_model = map(train, ~ lm(proposed_formula, data = .x)),
+    length_ga_model = map(train, ~ lm(length_ga_formula, data = .x)),
+    size_sex_model = map(train, ~ lm(size_sex_formula, data = .x)),
+    proposed_rmse = map2_dbl(proposed_model, test, ~ sqrt(mean((.y$bwt - predict(.x, newdata = .y))^2))),
+    length_ga_rmse = map2_dbl(length_ga_model, test, ~ sqrt(mean((.y$bwt - predict(.x, newdata = .y))^2))),
+    size_sex_rmse = map2_dbl(size_sex_model, test, ~ sqrt(mean((.y$bwt - predict(.x, newdata = .y))^2)))
+  )
+
+birthweight_cv_summary = birthweight_cv %>%
+  summarise(
+    proposed_rmse = mean(proposed_rmse),
+    length_ga_rmse = mean(length_ga_rmse),
+    size_sex_rmse = mean(size_sex_rmse)
+  ) %>%
+  pivot_longer(everything(), names_to = "model", values_to = "mean_test_rmse") %>%
+  arrange(mean_test_rmse)
+
+birthweight_cv_summary
+```
+
+Lower mean test RMSE indicates better out-of-sample prediction. The residual
+plot helps assess whether errors remain centered around zero and whether their
+spread or pattern changes across fitted birthweights; visible patterns would
+suggest that the model does not capture all structure in the data.
 
 

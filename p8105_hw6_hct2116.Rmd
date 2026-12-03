@@ -232,9 +232,5 @@ birthweight_cv_summary = birthweight_cv %>%
 birthweight_cv_summary
 ```
 
-Lower mean test RMSE indicates better out-of-sample prediction. The residual
-plot helps assess whether errors remain centered around zero and whether their
-spread or pattern changes across fitted birthweights; visible patterns would
-suggest that the model does not capture all structure in the data.
 
 
